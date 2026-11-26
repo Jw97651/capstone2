@@ -8,10 +8,19 @@
   --text: #f8fafc;
   --muted: #a1acc0;
   --border: #2b3650;
+  --gold: #fbbf24;
 }
 
 * {
   box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
@@ -22,12 +31,27 @@ body {
   line-height: 1.6;
 }
 
-button, input, select {
+button,
+input,
+select {
   font: inherit;
 }
 
 button {
   cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--primary-hover);
+  outline-offset: 4px;
 }
 
 .container {
@@ -83,6 +107,7 @@ button {
   color: var(--muted);
   padding: 10px 16px;
   border-radius: 8px;
+  transition: background 0.2s, color 0.2s;
 }
 
 .nav-btn:hover,
@@ -93,7 +118,11 @@ button {
 
 .hero {
   padding: 85px 0;
-  background: radial-gradient(ellipse at top right, #29336c, #0b1020 65%);
+  background: radial-gradient(
+    ellipse at top right,
+    #29336c,
+    #0b1020 65%
+  );
 }
 
 .eyebrow {
@@ -128,7 +157,7 @@ button {
 }
 
 .search-form input {
-  background: #fff;
+  background: white;
   color: #111827;
   padding: 16px 20px;
   border: none;
@@ -145,6 +174,7 @@ button {
   padding: 14px 22px;
   border-radius: 9px;
   font-weight: 700;
+  transition: background 0.2s;
 }
 
 .search-form button:hover,
@@ -205,14 +235,45 @@ button {
   display: none;
 }
 
+.status-message {
+  grid-column: 1 / -1;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 28px;
+}
+
+.filter-btn {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  padding: 9px 17px;
+  border-radius: 8px;
+  transition: background 0.2s, color 0.2s;
+}
+
+.filter-btn:hover,
+.filter-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: white;
+}
+
 .movie-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(190px, 1fr)
+  );
   gap: 24px;
 }
 
 .movie-card {
-  display: block;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   text-align: left;
   color: var(--text);
@@ -230,8 +291,13 @@ button {
 }
 
 .poster-wrap {
-  height: 270px;
-  background: linear-gradient(135deg, #29365f, #101827);
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  background: linear-gradient(
+    135deg,
+    #29365f,
+    #101827
+  );
   position: relative;
   display: flex;
   align-items: center;
@@ -242,6 +308,18 @@ button {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.poster-placeholder {
+  position: absolute;
+  color: var(--muted);
+  font-size: 14px;
+  padding: 15px;
+  text-align: center;
+}
+
+.poster-wrap img {
+  position: relative;
 }
 
 .movie-badge {
@@ -256,8 +334,21 @@ button {
   font-weight: 700;
 }
 
+.rating-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: #0b1020e8;
+  color: var(--gold);
+  padding: 5px 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .movie-card-body {
   padding: 15px;
+  flex: 1;
 }
 
 .movie-card-body h3 {
@@ -271,9 +362,14 @@ button {
   margin: 0;
 }
 
-.movie-dialog {
+.personal-rating {
+  color: var(--gold) !important;
+  margin-top: 8px !important;
+}
+
+.movie-dialog,
+.settings-dialog {
   position: fixed;
-  width: min(850px, 92vw);
   max-height: 90vh;
   overflow: auto;
   background: var(--surface);
@@ -283,8 +379,18 @@ button {
   padding: 30px;
 }
 
-.movie-dialog::backdrop {
+.movie-dialog {
+  width: min(850px, 92vw);
+}
+
+.settings-dialog {
+  width: min(480px, 92vw);
+}
+
+.movie-dialog::backdrop,
+.settings-dialog::backdrop {
   background: #000b;
+  backdrop-filter: blur(4px);
 }
 
 .close-dialog {
@@ -294,6 +400,12 @@ button {
   border: none;
   color: white;
   font-size: 30px;
+  line-height: 1;
+  padding: 5px;
+}
+
+.close-dialog:hover {
+  color: var(--primary-hover);
 }
 
 .dialog-layout {
@@ -306,6 +418,7 @@ button {
   width: 100%;
   border-radius: 10px;
   background: var(--surface-light);
+  align-self: start;
 }
 
 .dialog-info h2 {
@@ -316,6 +429,11 @@ button {
 
 .detail-meta {
   color: #a5b4fc;
+}
+
+.detail-rating {
+  color: var(--gold);
+  font-weight: 700;
 }
 
 .detail-description {
@@ -335,6 +453,12 @@ button {
   padding: 14px 22px;
   border: 1px solid var(--border);
   border-radius: 9px;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.secondary-btn:hover {
+  border-color: var(--primary-hover);
+  background: #29365f;
 }
 
 .rating-area {
@@ -356,6 +480,39 @@ button {
   color: #a5b4fc;
 }
 
+.movie-link:hover {
+  color: white;
+}
+
+.pagination {
+  display: flex;
+  justify-content: center;
+  margin-top: 35px;
+}
+
+.api-key-form {
+  display: grid;
+  gap: 12px;
+  margin: 25px 0;
+}
+
+.api-key-form input {
+  width: 100%;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--text);
+}
+
+.settings-dialog p {
+  color: var(--muted);
+}
+
+.settings-note {
+  font-size: 13px;
+}
+
 .footer {
   border-top: 1px solid var(--border);
   padding: 25px;
@@ -364,9 +521,23 @@ button {
   font-size: 13px;
 }
 
+.tmdb-logo {
+  width: 140px;
+  height: auto;
+  margin-top: 15px;
+}
+
 @media (max-width: 650px) {
   .header-inner {
     flex-direction: column;
+  }
+
+  .navigation {
+    justify-content: center;
+  }
+
+  .nav-btn {
+    padding: 8px 12px;
   }
 
   .hero {
@@ -394,13 +565,26 @@ button {
     font-size: 12px;
   }
 
+  .section-heading {
+    align-items: start;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .section-heading h2 {
+    font-size: 25px;
+  }
+
   .movie-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(
+      2,
+      minmax(0, 1fr)
+    );
     gap: 12px;
   }
 
-  .poster-wrap {
-    height: 220px;
+  .movie-card-body {
+    padding: 12px;
   }
 
   .dialog-layout {
@@ -409,5 +593,24 @@ button {
 
   .detail-poster {
     max-width: 200px;
+    margin: auto;
+  }
+
+  .movie-dialog,
+  .settings-dialog {
+    padding: 20px;
+  }
+
+  .dialog-actions {
+    flex-direction: column;
+  }
+
+  .filters {
+    gap: 8px;
+  }
+
+  .filter-btn {
+    font-size: 13px;
+    padding: 8px 12px;
   }
 }

@@ -7,6 +7,7 @@
   <meta name="theme-color" content="#0b1020">
   <title>MovieVault | Your Personal Movie Collection</title>
   <link rel="stylesheet" href="assets/css/style.css">
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js" defer></script>
   <script src="assets/javascript/java.js" defer></script>
 </head>
 <body>
@@ -22,11 +23,17 @@
         <button class="nav-btn active" data-view="discover">
           Discover
         </button>
+
         <button class="nav-btn" data-view="watchlist">
           Watchlist
         </button>
+
         <button class="nav-btn" data-view="watched">
           Watched
+        </button>
+
+        <button id="settingsButton" class="nav-btn">
+          Settings
         </button>
       </nav>
     </div>
@@ -57,6 +64,7 @@
             aria-label="Search movies"
             required
           >
+
           <button type="submit">
             Search Movies
           </button>
@@ -87,20 +95,51 @@
           <span class="eyebrow">
             EXPLORE YOUR COLLECTION
           </span>
+
           <h2 id="sectionTitle">
             Discover Movies
           </h2>
         </div>
+
         <p id="resultsCount"></p>
+      </div>
+
+      <div id="discoverFilters" class="filters">
+        <button class="filter-btn active" data-filter="popular">
+          Popular
+        </button>
+
+        <button class="filter-btn" data-filter="top_rated">
+          Top Rated
+        </button>
+
+        <button class="filter-btn" data-filter="now_playing">
+          Now Playing
+        </button>
+
+        <button class="filter-btn" data-filter="upcoming">
+          Upcoming
+        </button>
       </div>
 
       <p
         id="statusMessage"
         class="status-message"
         role="status"
+        aria-live="polite"
       ></p>
 
       <div id="movieGrid" class="movie-grid"></div>
+
+      <div class="pagination">
+        <button
+          id="loadMoreButton"
+          class="secondary-btn"
+          hidden
+        >
+          Load More Movies
+        </button>
+      </div>
     </section>
   </main>
 
@@ -130,6 +169,11 @@
         <p
           id="detailMeta"
           class="detail-meta"
+        ></p>
+
+        <p
+          id="detailRating"
+          class="detail-rating"
         ></p>
 
         <p
@@ -174,18 +218,99 @@
           target="_blank"
           rel="noopener noreferrer"
         >
-          View movie listing
+          View on TMDB
         </a>
       </div>
     </div>
+  </dialog>
+
+  <dialog id="settingsDialog" class="settings-dialog">
+    <button
+      id="closeSettings"
+      class="close-dialog"
+      aria-label="Close settings"
+    >
+      &times;
+    </button>
+
+    <h2>MovieVault Settings</h2>
+
+    <p>
+      Enter your TMDB API key to connect MovieVault to
+      The Movie Database.
+    </p>
+
+    <form id="apiKeyForm" class="api-key-form">
+      <label for="apiKeyInput">
+        TMDB API Key
+      </label>
+
+      <input
+        id="apiKeyInput"
+        type="password"
+        placeholder="Enter your API key"
+        autocomplete="off"
+        spellcheck="false"
+        required
+      >
+
+      <button type="submit" class="primary-btn">
+        Connect to TMDB
+      </button>
+
+      <button
+        id="disconnectButton"
+        type="button"
+        class="secondary-btn"
+      >
+        Disconnect
+      </button>
+    </form>
+
+    <p
+      id="apiStatus"
+      class="status-message"
+      role="status"
+    ></p>
+
+    <p class="settings-note">
+      Your API key is stored only for the current browser session.
+    </p>
+
+    <a
+      href="https://www.themoviedb.org/settings/api"
+      target="_blank"
+      rel="noopener noreferrer"
+      class="movie-link"
+    >
+      Manage your TMDB API key
+    </a>
   </dialog>
 
   <footer class="footer">
     <p>
       &copy; 2026 MovieVault. Built for Capstone II.
     </p>
+
     <p>
       Discover. Watch. Rate. Repeat.
+    </p>
+
+    <a
+      href="https://www.themoviedb.org/"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      <img
+        class="tmdb-logo"
+        src="assets/images/tmbd.svg"
+        alt="The Movie Database"
+      >
+    </a>
+
+    <p>
+      This product uses the TMDB API but is not endorsed
+      or certified by TMDB.
     </p>
   </footer>
 
