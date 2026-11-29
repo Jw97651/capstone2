@@ -33,6 +33,10 @@
           Watched
         </button>
 
+        <button id="accountButton" class="nav-btn">
+          Account
+        </button>
+
         <button id="settingsButton" class="nav-btn">
           Settings
         </button>
@@ -225,6 +229,96 @@
     </div>
   </dialog>
 
+  <dialog id="accountDialog" class="settings-dialog" aria-labelledby="accountTitle">
+    <button
+      id="closeAccount"
+      class="close-dialog"
+      aria-label="Close account"
+    >
+      &times;
+    </button>
+
+    <h2 id="accountTitle">MovieVault Account</h2>
+
+    <p id="accountDescription">
+      Create an account or log in to access your personal
+      movie collection.
+    </p>
+
+    <div id="loggedOutSection">
+      <form id="authForm" class="api-key-form">
+        <label for="emailInput">
+          Email Address
+        </label>
+
+        <input
+          id="emailInput"
+          type="email"
+          placeholder="Enter your email"
+          autocomplete="email"
+          required
+        >
+
+        <label for="passwordInput">
+          Password
+        </label>
+
+        <input
+          id="passwordInput"
+          type="password"
+          placeholder="Enter your password"
+          autocomplete="current-password"
+          minlength="8"
+          required
+        >
+
+        <button
+          id="loginButton"
+          type="submit"
+          class="primary-btn"
+        >
+          Log In
+        </button>
+
+        <button
+          id="registerButton"
+          type="button"
+          class="secondary-btn"
+        >
+          Create Account
+        </button>
+      </form>
+    </div>
+
+    <div id="loggedInSection" hidden>
+      <p>
+        You are currently logged in as:
+      </p>
+
+      <p id="accountEmail"></p>
+
+      <button
+        id="logoutButton"
+        type="button"
+        class="secondary-btn"
+      >
+        Log Out
+      </button>
+    </div>
+
+    <p
+      id="authStatus"
+      class="status-message"
+      role="status"
+      aria-live="polite"
+    ></p>
+
+    <p class="settings-note">
+      Your MovieVault account uses secure authentication
+      provided by Supabase.
+    </p>
+  </dialog>
+
   <dialog id="settingsDialog" class="settings-dialog">
     <button
       id="closeSettings"
@@ -237,11 +331,11 @@
     <h2>MovieVault Settings</h2>
 
     <p>
-      Enter your TMDB API key to connect MovieVault to
-      The Movie Database.
+      MovieVault connects to TMDB automatically
+      through Supabase.
     </p>
 
-    <form id="apiKeyForm" class="api-key-form">
+    <form id="apiKeyForm" class="api-key-form" hidden>
       <label for="apiKeyInput">
         TMDB API Key
       </label>
@@ -252,7 +346,6 @@
         placeholder="Enter your API key"
         autocomplete="off"
         spellcheck="false"
-        required
       >
 
       <button type="submit" class="primary-btn">
@@ -275,17 +368,8 @@
     ></p>
 
     <p class="settings-note">
-      Your API key is stored only for the current browser session.
+      No personal API key is required.
     </p>
-
-    <a
-      href="https://www.themoviedb.org/settings/api"
-      target="_blank"
-      rel="noopener noreferrer"
-      class="movie-link"
-    >
-      Manage your TMDB API key
-    </a>
   </dialog>
 
   <footer class="footer">

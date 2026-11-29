@@ -12,6 +12,7 @@ const supabaseClient = window.supabase.createClient(
 const API_URL = `${SUPABASE_URL}/functions/v1/dynamic-handler`;
 const IMAGE_URL = "https://image.tmdb.org/t/p/w500";
 const STORAGE_KEY = "movievault_tmdb_v1";
+const SITE_URL = "https://jw97651.github.io/capstone2/";
 
 const movieGrid = document.getElementById("movieGrid");
 const statusMessage = document.getElementById("statusMessage");
@@ -26,7 +27,19 @@ const apiKeyInput = document.getElementById("apiKeyInput");
 const apiStatus = document.getElementById("apiStatus");
 const loadMoreButton = document.getElementById("loadMoreButton");
 const discoverFilters = document.getElementById("discoverFilters");
-const disconnectButton = document.getElementById("disconnectButton");
+
+const accountButton = document.getElementById("accountButton");
+const accountDialog = document.getElementById("accountDialog");
+const authForm = document.getElementById("authForm");
+const emailInput = document.getElementById("emailInput");
+const passwordInput = document.getElementById("passwordInput");
+const loginButton = document.getElementById("loginButton");
+const registerButton = document.getElementById("registerButton");
+const logoutButton = document.getElementById("logoutButton");
+const authStatus = document.getElementById("authStatus");
+const accountEmail = document.getElementById("accountEmail");
+const loggedOutSection = document.getElementById("loggedOutSection");
+const loggedInSection = document.getElementById("loggedInSection");
 
 let tmdbConnected = false;
 let movies = [];
@@ -41,6 +54,14 @@ let totalResults = 0;
 let searchNumber = 0;
 let isLoading = false;
 let activeRequest = null;
+
+let currentUser = null;
+let authReady = false;
+let authBusy = false;
+let libraryLoading = false;
+let libraryReady = false;
+let recordSaving = false;
+let libraryVersion = 0;
 
 const filterTitles = {
   popular: "Popular Movies",
@@ -59,22 +80,403 @@ function loadLibrary() {
       && !Array.isArray(data)
       ? data
       : {};
+
   } catch {
     return {};
   }
 }
 
-let library = loadLibrary();
+let library = {};
 
 function saveLibrary() {
+  if (currentUser || !authReady) {
+    return;
+  }
+
   try {
     localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify(library)
     );
+
   } catch {
     statusMessage.textContent =
       "Browser storage is unavailable. Changes may not be saved.";
+  }
+}
+
+function updateAccountInterface() {
+  const loggedIn = Boolean(currentUser);
+
+  loggedOutSection.hidden = loggedIn;
+  loggedInSection.hidden = !loggedIn;
+
+  loggedOutSection.style.display =
+    loggedIn ? "none" : "";
+
+  loggedInSection.style.display =
+    loggedIn ? "" : "none";
+
+  accountEmail.textContent =
+    loggedIn ? currentUser.email || "" : "";
+
+  accountButton.textContent =
+    loggedIn ? "My Account" : "Account";
+
+  loginButton.disabled = authBusy || !authReady;
+  registerButton.disabled = authBusy || !authReady;
+  logoutButton.disabled = authBusy || recordSaving;
+}
+
+function updateLibraryControls() {
+  const disabled =
+    !authReady ||
+    !libraryReady ||
+    libraryLoading ||
+    recordSaving ||
+    authBusy;
+
+  document.getElementById("watchlistButton").disabled =
+    disabled;
+
+  document.getElementById("watchedButton").disabled =
+    disabled;
+
+  document.getElementById("ratingInput").disabled =
+    disabled;
+
+  logoutButton.disabled = authBusy || recordSaving;
+}
+
+function refreshLibraryInterface() {
+  updateStats();
+  updateMovieDetails();
+  updateLibraryControls();
+
+  if (!isLoading || currentView !== "discover") {
+    renderMovies();
+  }
+}
+
+function setAuthBusy(value) {
+  authBusy = value;
+  updateAccountInterface();
+  updateLibraryControls();
+}
+
+function normalizeDatabaseMovie(row) {
+  return {
+    id: String(row.movie_id),
+    title: row.title,
+    year: row.year || "Unknown year",
+    genre: row.genre || "Movie",
+    description: row.description || "",
+    poster: row.poster || "",
+    tmdbRating: Number(row.tmdb_rating) || 0,
+    voteCount: Number(row.vote_count) || 0,
+    url: `https://www.themoviedb.org/movie/${row.movie_id}`,
+    watchlist: Boolean(row.watchlist),
+    watched: Boolean(row.watched),
+    rating: Number(row.rating) || 0
+  };
+}
+
+async function loadDatabaseLibrary() {
+  if (!currentUser) {
+    return;
+  }
+
+  const userId = currentUser.id;
+  const version = ++libraryVersion;
+
+  libraryLoading = true;
+  libraryReady = false;
+
+  updateLibraryControls();
+
+  try {
+    const records = {};
+    const pageSize = 500;
+    let offset = 0;
+
+    while (true) {
+      const { data, error } = await supabaseClient
+        .from("movie_library")
+        .select("*")
+        .eq("user_id", userId)
+        .order("id", { ascending: true })
+        .range(offset, offset + pageSize - 1);
+
+      if (error) {
+        throw error;
+      }
+
+      if (
+        version !== libraryVersion ||
+        currentUser?.id !== userId
+      ) {
+        return;
+      }
+
+      for (const row of data || []) {
+        const movie = normalizeDatabaseMovie(row);
+        records[movie.id] = movie;
+      }
+
+      if (!data || data.length < pageSize) {
+        break;
+      }
+
+      offset += pageSize;
+    }
+
+    if (
+      version !== libraryVersion ||
+      currentUser?.id !== userId
+    ) {
+      return;
+    }
+
+    library = records;
+    libraryReady = true;
+
+    authStatus.textContent =
+      "Your movie collection is synchronized.";
+
+  } catch (error) {
+    if (version !== libraryVersion) {
+      return;
+    }
+
+    library = {};
+    libraryReady = false;
+
+    statusMessage.textContent =
+      "Unable to load your movie collection. Please refresh and try again.";
+
+    authStatus.textContent =
+      "Unable to synchronize your movie collection.";
+
+    console.error("Database error:", error.message);
+
+  } finally {
+    if (version === libraryVersion) {
+      libraryLoading = false;
+      refreshLibraryInterface();
+    }
+  }
+}
+
+function applySession(session) {
+  const nextUser = session?.user || null;
+
+  const changed =
+    !authReady ||
+    currentUser?.id !== nextUser?.id;
+
+  currentUser = nextUser;
+  authReady = true;
+
+  if (!changed) {
+    updateAccountInterface();
+    updateLibraryControls();
+    return;
+  }
+
+  libraryVersion++;
+  libraryLoading = Boolean(currentUser);
+  libraryReady = !currentUser;
+  recordSaving = false;
+
+  if (movieDialog.open) {
+    movieDialog.close();
+  }
+
+  selectedMovie = null;
+
+  library = currentUser
+    ? {}
+    : loadLibrary();
+
+  updateAccountInterface();
+  refreshLibraryInterface();
+
+  if (currentUser) {
+    const userId = currentUser.id;
+
+    authStatus.textContent =
+      "Loading your movie collection...";
+
+    setTimeout(() => {
+      if (currentUser?.id === userId) {
+        loadDatabaseLibrary();
+      }
+    }, 0);
+  }
+}
+
+async function initializeAuthentication() {
+  supabaseClient.auth.onAuthStateChange(
+    (event, session) => {
+      applySession(session);
+    }
+  );
+
+  try {
+    const { data, error } =
+      await supabaseClient.auth.getSession();
+
+    if (error) {
+      throw error;
+    }
+
+    if (!authReady) {
+      applySession(data.session);
+    }
+
+  } catch (error) {
+    authStatus.textContent =
+      "Unable to initialize authentication. Please refresh.";
+
+    console.error("Authentication error:", error.message);
+  }
+}
+
+async function registerAccount() {
+  if (authBusy || !authReady) {
+    return;
+  }
+
+  if (!authForm.reportValidity()) {
+    return;
+  }
+
+  const email = emailInput.value.trim();
+  const password = passwordInput.value;
+
+  if (password.length < 8) {
+    authStatus.textContent =
+      "Your password must contain at least 8 characters.";
+    return;
+  }
+
+  setAuthBusy(true);
+
+  authStatus.textContent =
+    "Creating your account...";
+
+  try {
+    const { data, error } =
+      await supabaseClient.auth.signUp({
+        email,
+        password,
+        options: {
+          emailRedirectTo: SITE_URL
+        }
+      });
+
+    if (error) {
+      throw error;
+    }
+
+    passwordInput.value = "";
+
+    if (data.session) {
+      applySession(data.session);
+
+      authStatus.textContent =
+        "Your account has been created.";
+
+    } else {
+      authStatus.textContent =
+        "Check your email for a confirmation link if registration was successful.";
+    }
+
+  } catch (error) {
+    authStatus.textContent =
+      error.message || "Unable to create your account.";
+
+  } finally {
+    setAuthBusy(false);
+  }
+}
+
+async function loginAccount(event) {
+  event.preventDefault();
+
+  if (authBusy || !authReady) {
+    return;
+  }
+
+  const email = emailInput.value.trim();
+  const password = passwordInput.value;
+
+  setAuthBusy(true);
+
+  authStatus.textContent =
+    "Logging in...";
+
+  try {
+    const { data, error } =
+      await supabaseClient.auth.signInWithPassword({
+        email,
+        password
+      });
+
+    if (error) {
+      throw error;
+    }
+
+    passwordInput.value = "";
+
+    applySession(data.session);
+
+    authStatus.textContent =
+      "Successfully logged in.";
+
+  } catch (error) {
+    authStatus.textContent =
+      error.message || "Unable to log in.";
+
+  } finally {
+    setAuthBusy(false);
+  }
+}
+
+async function logoutAccount() {
+  if (authBusy || recordSaving) {
+    return;
+  }
+
+  setAuthBusy(true);
+
+  authStatus.textContent =
+    "Logging out...";
+
+  try {
+    const { error } =
+      await supabaseClient.auth.signOut({
+        scope: "local"
+      });
+
+    if (error) {
+      throw error;
+    }
+
+    applySession(null);
+
+    passwordInput.value = "";
+    emailInput.value = "";
+
+    authStatus.textContent =
+      "Successfully logged out.";
+
+  } catch (error) {
+    authStatus.textContent =
+      error.message || "Unable to log out.";
+
+  } finally {
+    setAuthBusy(false);
   }
 }
 
@@ -152,25 +554,123 @@ async function connectApi() {
 }
 
 function getRecord(movie) {
-  return library[movie.id] || {
-    ...movie,
-    watchlist: false,
-    watched: false,
-    rating: 0
-  };
+  return library[movie.id]
+    ? { ...library[movie.id] }
+    : {
+      ...movie,
+      watchlist: false,
+      watched: false,
+      rating: 0
+    };
 }
 
-function saveRecord(record) {
-  if (!record.watchlist && !record.watched && !record.rating) {
-    delete library[record.id];
-  } else {
-    library[record.id] = record;
+async function saveRecord(record) {
+  if (
+    !authReady ||
+    !libraryReady ||
+    libraryLoading ||
+    recordSaving ||
+    authBusy
+  ) {
+    updateMovieDetails();
+    return;
   }
 
-  updateStats();
-  renderMovies();
-  updateMovieDetails();
-  saveLibrary();
+  const removeRecord =
+    !record.watchlist &&
+    !record.watched &&
+    !record.rating;
+
+  if (!currentUser) {
+    if (removeRecord) {
+      delete library[record.id];
+    } else {
+      library[record.id] = record;
+    }
+
+    saveLibrary();
+    refreshLibraryInterface();
+    return;
+  }
+
+  const userId = currentUser.id;
+  const version = libraryVersion;
+
+  recordSaving = true;
+  updateLibraryControls();
+
+  try {
+    if (removeRecord) {
+      const { error } = await supabaseClient
+        .from("movie_library")
+        .delete()
+        .eq("user_id", userId)
+        .eq("movie_id", Number(record.id));
+
+      if (error) {
+        throw error;
+      }
+
+    } else {
+      const { error } = await supabaseClient
+        .from("movie_library")
+        .upsert({
+          user_id: userId,
+          movie_id: Number(record.id),
+          title: record.title,
+          year: record.year,
+          genre: record.genre,
+          description: record.description,
+          poster: record.poster,
+          tmdb_rating: record.tmdbRating,
+          vote_count: record.voteCount,
+          url: record.url,
+          watchlist: record.watchlist,
+          watched: record.watched,
+          rating: record.rating
+        }, {
+          onConflict: "user_id,movie_id"
+        });
+
+      if (error) {
+        throw error;
+      }
+    }
+
+    if (
+      version !== libraryVersion ||
+      currentUser?.id !== userId
+    ) {
+      return;
+    }
+
+    if (removeRecord) {
+      delete library[record.id];
+    } else {
+      library[record.id] = record;
+    }
+
+    statusMessage.textContent =
+      "Your movie collection has been saved.";
+
+  } catch (error) {
+    if (version !== libraryVersion) {
+      return;
+    }
+
+    statusMessage.textContent =
+      "Unable to save your movie. Please try again.";
+
+    console.error("Database save error:", error.message);
+
+    alert("Your movie could not be saved. Please try again.");
+
+  } finally {
+    if (version === libraryVersion) {
+      recordSaving = false;
+      refreshLibraryInterface();
+    }
+  }
 }
 
 function updateStats() {
@@ -299,6 +799,7 @@ async function loadMovies(append = false) {
     totalResults = Number(data.total_results) || 0;
 
     statusMessage.textContent = "";
+    isLoading = false;
 
     renderMovies();
 
@@ -521,6 +1022,26 @@ function renderMovies() {
   }
 
   if (
+    currentView !== "discover" &&
+    (!authReady || libraryLoading || !libraryReady)
+  ) {
+    const message = document.createElement("p");
+
+    message.className = "status-message";
+
+    message.textContent =
+      !authReady || libraryLoading
+        ? "Loading your movie collection..."
+        : "Unable to load your collection. Please refresh.";
+
+    resultsCount.textContent = "";
+    loadMoreButton.hidden = true;
+    movieGrid.appendChild(message);
+
+    return;
+  }
+
+  if (
     currentView === "discover" &&
     totalResults > displayedMovies.length
   ) {
@@ -606,10 +1127,13 @@ function openMovie(movie) {
 
   const link = document.getElementById("detailLink");
 
-  link.href = movie.url || "#";
-  link.hidden = !movie.url;
+  link.href =
+    `https://www.themoviedb.org/movie/${movie.id}`;
+
+  link.hidden = !movie.id;
 
   updateMovieDetails();
+  updateLibraryControls();
 
   if (!movieDialog.open) {
     movieDialog.showModal();
@@ -707,6 +1231,41 @@ movieDialog.addEventListener("close", () => {
   selectedMovie = null;
 });
 
+accountButton.addEventListener("click", () => {
+  updateAccountInterface();
+
+  if (!accountDialog.open) {
+    accountDialog.showModal();
+  }
+});
+
+document.getElementById("closeAccount")
+  .addEventListener("click", () => {
+    accountDialog.close();
+  });
+
+accountDialog.addEventListener("click", event => {
+  if (event.target === accountDialog) {
+    accountDialog.close();
+  }
+});
+
+accountDialog.addEventListener("close", () => {
+  passwordInput.value = "";
+});
+
+authForm.addEventListener("submit", loginAccount);
+
+registerButton.addEventListener(
+  "click",
+  registerAccount
+);
+
+logoutButton.addEventListener(
+  "click",
+  logoutAccount
+);
+
 document.getElementById("settingsButton")
   .addEventListener("click", () => {
     apiStatus.textContent = tmdbConnected
@@ -760,6 +1319,8 @@ loadMoreButton.addEventListener("click", () => {
 async function initialize() {
   updateStats();
   updateNavigation();
+  updateAccountInterface();
+  updateLibraryControls();
 
   apiKeyForm.style.display = "none";
   apiKeyInput.required = false;
@@ -779,6 +1340,8 @@ async function initialize() {
 
   statusMessage.textContent =
     "Connecting to movie service...";
+
+  await initializeAuthentication();
 
   await connectApi();
 
