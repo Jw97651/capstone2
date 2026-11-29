@@ -2,17 +2,16 @@
 "use strict";
 
 const SUPABASE_URL = "https://vabwtyhxyyzlhjmmfrlg.supabase.co";
-const SUPABASE_KEY = "YOUR_PUBLISHABLE_KEY";
+const SUPABASE_KEY = "sb_publishable_Xo5SwvGY5UUEukirRrbk7w_hlUi1Wi-";
 
 const supabaseClient = window.supabase.createClient(
   SUPABASE_URL,
   SUPABASE_KEY
 );
 
-const API_URL = "https://api.themoviedb.org/3";
+const API_URL = `${SUPABASE_URL}/functions/v1/dynamic-handler`;
 const IMAGE_URL = "https://image.tmdb.org/t/p/w500";
 const STORAGE_KEY = "movievault_tmdb_v1";
-const API_KEY_STORAGE = "sb_publishable_Xo5SwvGY5UUEukirRrbk7w_hlUi1Wi-";
 
 const movieGrid = document.getElementById("movieGrid");
 const statusMessage = document.getElementById("statusMessage");
@@ -29,7 +28,7 @@ const loadMoreButton = document.getElementById("loadMoreButton");
 const discoverFilters = document.getElementById("discoverFilters");
 const disconnectButton = document.getElementById("disconnectButton");
 
-let apiKey = "";
+let tmdbConnected = false;
 let movies = [];
 let genres = {};
 let currentView = "discover";
@@ -79,42 +78,26 @@ function saveLibrary() {
   }
 }
 
-function loadApiKey() {
-  try {
-    return sessionStorage.getItem(API_KEY_STORAGE) || "";
-  } catch {
-    return "";
-  }
-}
-
-function saveApiKey(key) {
-  apiKey = key;
-
-  try {
-    sessionStorage.setItem(API_KEY_STORAGE, key);
-  } catch {
-    apiStatus.textContent =
-      "Connected, but browser session storage is unavailable.";
-  }
-}
-
-function tmdbRequest(endpoint, parameters = {}, key = apiKey) {
+function tmdbRequest(endpoint, parameters = {}) {
   return $.ajax({
-    url: `${API_URL}${endpoint}`,
-    method: "GET",
+    url: API_URL,
+    method: "POST",
     dataType: "json",
+    contentType: "application/json",
+    headers: {
+      apikey: SUPABASE_KEY
+    },
     timeout: 15000,
-    data: {
-      ...parameters,
-      api_key: key,
-      language: "en-US"
-    }
+    data: JSON.stringify({
+      endpoint,
+      parameters
+    })
   });
 }
 
 function getErrorMessage(error) {
   if (error.status === 401) {
-    return "Invalid TMDB API key. Check your key in Settings.";
+    return "Movie service authorization failed. Please try again later.";
   }
 
   if (error.status === 429) {
@@ -140,21 +123,11 @@ function cancelMovieRequest() {
   loadMoreButton.disabled = false;
 }
 
-async function connectApi(key) {
-  const submitButton = apiKeyForm.querySelector(
-    'button[type="submit"]'
-  );
-
+async function connectApi() {
   apiStatus.textContent = "Connecting to TMDB...";
-  submitButton.disabled = true;
-  disconnectButton.disabled = true;
 
   try {
-    const data = await tmdbRequest(
-      "/genre/movie/list",
-      {},
-      key
-    );
+    const data = await tmdbRequest("/genre/movie/list");
 
     genres = {};
 
@@ -162,68 +135,19 @@ async function connectApi(key) {
       genres[genre.id] = genre.name;
     }
 
-    cancelMovieRequest();
-    saveApiKey(key);
+    tmdbConnected = true;
 
-    apiKeyInput.value = "";
-    apiStatus.textContent = "Successfully connected to TMDB.";
-
-    if (settingsDialog.open) {
-      settingsDialog.close();
-    }
-
-    currentQuery = "";
-    currentFilter = "popular";
-    currentPage = 0;
-    totalPages = 1;
-    totalResults = 0;
-    currentView = "discover";
-    movies = [];
-
-    updateNavigation();
-    await loadMovies();
+    apiStatus.textContent =
+      "Successfully connected to TMDB.";
 
     return true;
 
   } catch (error) {
+    tmdbConnected = false;
+
     apiStatus.textContent = getErrorMessage(error);
 
-    if (!apiKey) {
-      statusMessage.textContent = getErrorMessage(error);
-    }
-
     return false;
-
-  } finally {
-    submitButton.disabled = false;
-    disconnectButton.disabled = false;
-  }
-}
-
-function disconnectApi() {
-  cancelMovieRequest();
-
-  apiKey = "";
-  movies = [];
-  genres = {};
-  currentPage = 0;
-  totalPages = 1;
-  totalResults = 0;
-  currentQuery = "";
-
-  try {
-    sessionStorage.removeItem(API_KEY_STORAGE);
-  } catch {
-  }
-
-  apiKeyInput.value = "";
-  apiStatus.textContent = "Disconnected from TMDB.";
-
-  renderMovies();
-
-  if (currentView === "discover") {
-    statusMessage.textContent =
-      "Open Settings and enter your TMDB API key.";
   }
 }
 
@@ -293,19 +217,6 @@ function normalizeMovie(item) {
 }
 
 async function loadMovies(append = false) {
-  if (!apiKey) {
-    renderMovies();
-
-    statusMessage.textContent =
-      "Open Settings and enter your TMDB API key.";
-
-    if (!settingsDialog.open) {
-      settingsDialog.showModal();
-    }
-
-    return;
-  }
-
   if (append && (
     isLoading ||
     currentPage >= totalPages
@@ -356,6 +267,7 @@ async function loadMovies(append = false) {
 
   try {
     const request = tmdbRequest(endpoint, parameters);
+
     activeRequest = request;
 
     const data = await request;
@@ -363,6 +275,8 @@ async function loadMovies(append = false) {
     if (requestNumber !== searchNumber) {
       return;
     }
+
+    tmdbConnected = true;
 
     const uniqueMovies = new Map();
 
@@ -385,6 +299,7 @@ async function loadMovies(append = false) {
     totalResults = Number(data.total_results) || 0;
 
     statusMessage.textContent = "";
+
     renderMovies();
 
   } catch (error) {
@@ -488,13 +403,16 @@ function createMovieCard(movie) {
   const record = getRecord(movie);
 
   const card = document.createElement("button");
+
   card.type = "button";
   card.className = "movie-card";
 
   const posterWrap = document.createElement("div");
+
   posterWrap.className = "poster-wrap";
 
   const placeholder = document.createElement("span");
+
   placeholder.className = "poster-placeholder";
   placeholder.textContent = "No poster available";
 
@@ -523,10 +441,12 @@ function createMovieCard(movie) {
     const ratingBadge = document.createElement("span");
 
     ratingBadge.className = "rating-badge";
+
     ratingBadge.textContent =
       `★ ${movie.tmdbRating.toFixed(1)}`;
 
-    ratingBadge.title = "TMDB community rating out of 10";
+    ratingBadge.title =
+      "TMDB community rating out of 10";
 
     posterWrap.appendChild(ratingBadge);
   }
@@ -535,6 +455,7 @@ function createMovieCard(movie) {
     const badge = document.createElement("span");
 
     badge.className = "movie-badge";
+
     badge.textContent = record.watched
       ? "✓ Watched"
       : "★ Watchlist";
@@ -543,12 +464,15 @@ function createMovieCard(movie) {
   }
 
   const body = document.createElement("div");
+
   body.className = "movie-card-body";
 
   const title = document.createElement("h3");
+
   title.textContent = movie.title;
 
   const meta = document.createElement("p");
+
   meta.textContent = `${movie.year} • ${movie.genre}`;
 
   body.append(title, meta);
@@ -557,6 +481,7 @@ function createMovieCard(movie) {
     const personalRating = document.createElement("p");
 
     personalRating.className = "personal-rating";
+
     personalRating.textContent =
       `My Rating: ${"★".repeat(record.rating)}${"☆".repeat(5 - record.rating)}`;
 
@@ -601,6 +526,7 @@ function renderMovies() {
   ) {
     resultsCount.textContent =
       `Showing ${displayedMovies.length} of ${totalResults.toLocaleString()} movies`;
+
   } else {
     resultsCount.textContent =
       `${displayedMovies.length} movie${displayedMovies.length === 1 ? "" : "s"}`;
@@ -613,6 +539,7 @@ function renderMovies() {
 
   if (displayedMovies.length === 0) {
     const empty = document.createElement("p");
+
     empty.className = "status-message";
 
     if (currentView === "watchlist") {
@@ -623,9 +550,9 @@ function renderMovies() {
       empty.textContent =
         "You haven't marked any movies as watched yet.";
 
-    } else if (!apiKey) {
+    } else if (!tmdbConnected) {
       empty.textContent =
-        "Connect to TMDB through Settings to discover movies.";
+        "Movie service is currently unavailable. Try again shortly.";
 
     } else if (isLoading) {
       return;
@@ -636,6 +563,7 @@ function renderMovies() {
     }
 
     movieGrid.appendChild(empty);
+
     return;
   }
 
@@ -781,11 +709,12 @@ movieDialog.addEventListener("close", () => {
 
 document.getElementById("settingsButton")
   .addEventListener("click", () => {
-    apiStatus.textContent = apiKey
+    apiStatus.textContent = tmdbConnected
       ? "Currently connected to TMDB."
       : "Not connected to TMDB.";
 
     apiKeyInput.value = "";
+
     settingsDialog.showModal();
   });
 
@@ -799,18 +728,6 @@ settingsDialog.addEventListener("click", event => {
     settingsDialog.close();
   }
 });
-
-apiKeyForm.addEventListener("submit", event => {
-  event.preventDefault();
-
-  const key = apiKeyInput.value.trim();
-
-  if (key) {
-    connectApi(key);
-  }
-});
-
-disconnectButton.addEventListener("click", disconnectApi);
 
 searchForm.addEventListener("submit", event => {
   event.preventDefault();
@@ -844,18 +761,29 @@ async function initialize() {
   updateStats();
   updateNavigation();
 
-  const savedKey = loadApiKey();
+  apiKeyForm.style.display = "none";
+  apiKeyInput.required = false;
 
-  if (savedKey) {
-    const connected = await connectApi(savedKey);
+  settingsDialog.querySelector("p").textContent =
+    "MovieVault connects to TMDB automatically through Supabase.";
 
-    if (!connected) {
-      renderMovies();
-      settingsDialog.showModal();
-    }
-  } else {
-    renderMovies();
-    settingsDialog.showModal();
+  settingsDialog.querySelector(".settings-note").textContent =
+    "No personal API key is required.";
+
+  const manageLink =
+    settingsDialog.querySelector(".movie-link");
+
+  if (manageLink) {
+    manageLink.style.display = "none";
+  }
+
+  statusMessage.textContent =
+    "Connecting to movie service...";
+
+  await connectApi();
+
+  if (currentView === "discover") {
+    await loadMovies();
   }
 }
 
