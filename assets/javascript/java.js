@@ -1,10 +1,18 @@
 
 "use strict";
 
+const SUPABASE_URL = "https://vabwtyhxyyzlhjmmfrlg.supabase.co";
+const SUPABASE_KEY = "YOUR_PUBLISHABLE_KEY";
+
+const supabaseClient = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
+
 const API_URL = "https://api.themoviedb.org/3";
 const IMAGE_URL = "https://image.tmdb.org/t/p/w500";
 const STORAGE_KEY = "movievault_tmdb_v1";
-const API_KEY_STORAGE = "movievault_api_key";
+const API_KEY_STORAGE = "sb_publishable_Xo5SwvGY5UUEukirRrbk7w_hlUi1Wi-";
 
 const movieGrid = document.getElementById("movieGrid");
 const statusMessage = document.getElementById("statusMessage");
